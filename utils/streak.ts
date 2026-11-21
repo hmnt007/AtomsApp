@@ -1,6 +1,6 @@
 import { getLocalDateString } from './date';
 
-export function calculateStreak(history: string[], repeatDays: number[]): number {
+export function calculateStreak(history: string[], repeatDays: number[], frozenDates: string[] = []): number {
     if (!history || history.length === 0) return 0;
     if (!repeatDays || repeatDays.length === 0) return 0;
 
@@ -12,11 +12,12 @@ export function calculateStreak(history: string[], repeatDays: number[]): number
 
     // Normalized history for faster lookup
     const historySet = new Set(history);
+    const frozenSet = new Set(frozenDates || []);
 
     // If today is a scheduled day but not completed yet, start checking from yesterday
     const todayIdx = (today.getDay() + 6) % 7;
     const isTodayScheduled = repeatDays.includes(todayIdx);
-    const isTodayCompleted = historySet.has(getLocalDateString(today));
+    const isTodayCompleted = historySet.has(getLocalDateString(today)) || frozenSet.has(getLocalDateString(today));
 
     if (isTodayScheduled && !isTodayCompleted) {
         checkDate.setDate(checkDate.getDate() - 1);
@@ -29,7 +30,7 @@ export function calculateStreak(history: string[], repeatDays: number[]): number
         const isScheduled = repeatDays.includes(dayIdx);
 
         if (isScheduled) {
-            if (historySet.has(dateStr)) {
+            if (historySet.has(dateStr) || frozenSet.has(dateStr)) {
                 currentStreak++;
             } else {
                 // Break only if we missed a scheduled day
@@ -53,12 +54,13 @@ export function calculateStreak(history: string[], repeatDays: number[]): number
     return currentStreak;
 }
 
-export function missedPreviousScheduledDay(history: string[], repeatDays: number[], today: Date = new Date()): boolean {
+export function missedPreviousScheduledDay(history: string[], repeatDays: number[], today: Date = new Date(), frozenDates: string[] = []): boolean {
     if (!repeatDays || repeatDays.length === 0) return false;
     if (!history) history = [];
     if (history.length === 0) return false;
 
     const historySet = new Set(history);
+    const frozenSet = new Set(frozenDates || []);
 
     if (historySet.has(getLocalDateString(today))) return false;
 
@@ -68,7 +70,8 @@ export function missedPreviousScheduledDay(history: string[], repeatDays: number
     for (let i = 0; i < 14; i++) {
         const dayIdx = (checkDate.getDay() + 6) % 7;
         if (repeatDays.includes(dayIdx)) {
-            return !historySet.has(getLocalDateString(checkDate));
+            const dateStr = getLocalDateString(checkDate);
+            return !historySet.has(dateStr) && !frozenSet.has(dateStr);
         }
         checkDate.setDate(checkDate.getDate() - 1);
     }
