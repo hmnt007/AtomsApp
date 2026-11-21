@@ -8,7 +8,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
 import { cancelMissTwiceWarning, migrateLegacyReminder, registerForPushNotificationsAsync, scheduleMissTwiceWarning, syncHabitReminders } from '@/utils/notifications';
 import { calculateStreak, missedPreviousScheduledDay } from '@/utils/streak';
-import { addCoins, COIN_REWARD, getCoins, STREAK_FREEZE_COST } from '@/utils/coins';
+import { addCoins, computeCoinAward, getCoins, spendCoins, STREAK_FREEZE_COST } from '@/utils/coins';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -44,6 +44,8 @@ export interface Habit {
   reminderMinute?: number;
   createdAt?: string; // YYYY-MM-DD; used to avoid flagging a habit as "missed" before it existed
   frozenDates?: string[]; // YYYY-MM-DD dates manually protected by a streak freeze
+  coinClaimedDates?: string[]; // YYYY-MM-DD dates that have ever earned this habit's one-time completion coin
+  coinHeldDates?: string[]; // YYYY-MM-DD dates whose claimed coin hasn't been clawed back yet
 }
 
 export const INITIAL_HABITS: Habit[] = [
@@ -59,6 +61,7 @@ export default function HomeScreen() {
   const [captureHabit, setCaptureHabit] = useState<Habit | null>(null);
   const [missedBannerDismissed, setMissedBannerDismissed] = useState(false);
   const [coins, setCoins] = useState<number>(0);
+  const [freezingId, setFreezingId] = useState<string | null>(null);
   const snapshotRef = useRef<View>(null);
 
   const loadHabits = async () => {
@@ -233,21 +236,26 @@ export default function HomeScreen() {
   const toggleHabit = (id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const today = getLocalDateString();
-    let isCompleting = false;
+    let coinDelta = 0;
 
     const updated = habits.map(habit => {
       if (String(habit.id) === String(id)) {
-        isCompleting = !habit.completed;
+        const isCompleting = !habit.completed;
         const currentHistory = habit.history || [];
         const newHistory = isCompleting
           ? (currentHistory.includes(today) ? currentHistory : [...currentHistory, today])
           : currentHistory.filter((d: string) => d !== today);
+
+        const award = computeCoinAward(today, today, isCompleting, habit.coinClaimedDates, habit.coinHeldDates);
+        coinDelta = award.delta;
 
         const finalRepeatDays = habit.repeatDays || [0, 1, 2, 3, 4, 5, 6];
         return {
           ...habit,
           completed: isCompleting,
           history: newHistory,
+          coinClaimedDates: award.coinClaimedDates,
+          coinHeldDates: award.coinHeldDates,
           streak: calculateStreak(newHistory, finalRepeatDays, habit.frozenDates)
         };
       }
@@ -256,8 +264,9 @@ export default function HomeScreen() {
     saveHabits(updated);
     DeviceEventEmitter.emit('habitsUpdated');
 
-    const delta = isCompleting ? COIN_REWARD : -COIN_REWARD;
-    addCoins(delta).then(setCoins);
+    if (coinDelta !== 0) {
+      addCoins(coinDelta).then(setCoins).catch(() => { });
+    }
   };
 
   const deleteHabit = (id: string, title: string) => {
@@ -320,17 +329,26 @@ export default function HomeScreen() {
   });
   const showMissedBanner = missedYesterday.length > 0 && !missedBannerDismissed;
 
-  const useStreakFreeze = async (habitId: string) => {
-    if (coins < STREAK_FREEZE_COST) return;
-    const newBalance = await addCoins(-STREAK_FREEZE_COST);
-    setCoins(newBalance);
-    const updatedHabits = habits.map(h => {
-      if (h.id !== habitId) return h;
-      const frozenDates = [...(h.frozenDates || []), yesterdayStr];
-      return { ...h, frozenDates, streak: calculateStreak(h.history || [], h.repeatDays || [0, 1, 2, 3, 4, 5, 6], frozenDates) };
-    });
-    saveHabits(updatedHabits);
-    DeviceEventEmitter.emit('habitsUpdated');
+  const applyStreakFreeze = async (habitId: string) => {
+    if (freezingId !== null) return;
+    setFreezingId(habitId);
+    try {
+      const result = await spendCoins(STREAK_FREEZE_COST);
+      if (!result.ok) {
+        setCoins(result.balance);
+        return;
+      }
+      setCoins(result.balance);
+      const updatedHabits = habits.map(h => {
+        if (h.id !== habitId) return h;
+        const frozenDates = [...(h.frozenDates || []), yesterdayStr];
+        return { ...h, frozenDates, streak: calculateStreak(h.history || [], h.repeatDays || [0, 1, 2, 3, 4, 5, 6], frozenDates) };
+      });
+      saveHabits(updatedHabits);
+      DeviceEventEmitter.emit('habitsUpdated');
+    } finally {
+      setFreezingId(null);
+    }
   };
 
   return (
@@ -376,11 +394,11 @@ export default function HomeScreen() {
             <View key={h.id} style={styles.missedHabitRow}>
               <Text style={[styles.missedHabitTitle, { color: theme.text }]} numberOfLines={1}>{h.title}</Text>
               <Pressable
-                onPress={() => useStreakFreeze(h.id)}
-                disabled={coins < STREAK_FREEZE_COST}
+                onPress={() => applyStreakFreeze(h.id)}
+                disabled={coins < STREAK_FREEZE_COST || freezingId !== null}
                 style={[
                   styles.freezeButton,
-                  { backgroundColor: theme.tint, opacity: coins < STREAK_FREEZE_COST ? 0.4 : 1 },
+                  { backgroundColor: theme.tint, opacity: coins < STREAK_FREEZE_COST || freezingId !== null ? 0.4 : 1 },
                 ]}
               >
                 <Text style={styles.freezeButtonText}>Use Streak Freeze (300 🪙)</Text>
