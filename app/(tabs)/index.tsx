@@ -10,7 +10,7 @@ import { cancelMissTwiceWarning, migrateLegacyReminder, registerForPushNotificat
 import { calculateStreak, missedPreviousScheduledDay } from '@/utils/streak';
 import { addCoins, computeCoinAward, getCoins, spendCoins, STREAK_FREEZE_COST } from '@/utils/coins';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
-import { Ionicons } from '@expo/vector-icons';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
 import * as MailComposer from 'expo-mail-composer';

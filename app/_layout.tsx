@@ -1,4 +1,9 @@
-import { Fraunces_600SemiBold, Fraunces_700Bold, useFonts } from '@expo-google-fonts/fraunces';
+// Import only the weight actually used, by subpath, instead of the
+// package's barrel index — that index does a top-level `require()` for
+// every one of its weight/style files as a side effect, so importing any
+// named export from it bundles all of them into the app.
+import { useFonts } from '@expo-google-fonts/instrument-serif/useFonts';
+const InstrumentSerif_400Regular = require('@expo-google-fonts/instrument-serif/400Regular/InstrumentSerif_400Regular.ttf');
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
 import * as SplashScreen from 'expo-splash-screen';
 import { Stack } from 'expo-router';
@@ -44,7 +49,7 @@ const LinenDarkTheme = {
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
-  const [fontsLoaded] = useFonts({ Fraunces_600SemiBold, Fraunces_700Bold });
+  const [fontsLoaded] = useFonts({ InstrumentSerif_400Regular });
 
   useEffect(() => {
     if (fontsLoaded) {
