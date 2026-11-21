@@ -2,6 +2,13 @@
 
 All notable changes to the AtomsApp project will be documented in this file.
 
+## [1.5.0] - 2026-11-22
+
+### Added
+- **Coins**: Completing a habit now earns 100 coins, shown in a balance badge on the Today screen. Un-completing a habit the same day claws the coins back.
+- **Streak Freeze**: When you miss a habit yesterday, spend 300 coins right from the missed-habit banner to protect that habit's streak instead of losing it.
+
+---
 ## [1.4.0] - 2026-11-09
 
 ### Added
