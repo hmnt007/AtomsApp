@@ -2,6 +2,7 @@ import { Colors } from '@/constants/Colors';
 import { Fonts } from '@/constants/fonts';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { getLocalDateString } from '@/utils/date';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -106,6 +107,7 @@ export default function AddHabitScreen() {
                     autoShareEnabled,
                     reminderHour,
                     reminderMinute,
+                    createdAt: getLocalDateString(),
                 };
                 habits.push(newHabit);
             }
@@ -392,7 +394,6 @@ const styles = StyleSheet.create({
     },
     headerTitle: {
         fontSize: 20,
-        fontWeight: '700',
     },
     section: {
         marginBottom: 32,

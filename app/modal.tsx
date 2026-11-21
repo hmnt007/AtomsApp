@@ -25,6 +25,7 @@ interface Habit {
   partner?: string;
   partnerEmail?: string;
   autoShareEnabled?: boolean;
+  createdAt?: string;
 }
 
 export default function CalendarModal() {
@@ -325,7 +326,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, paddingHorizontal: Layout.screenPaddingH },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 20 },
   closeBtn: { padding: 5 },
-  title: { fontSize: 20, fontWeight: '700' },
+  title: { fontSize: 20 },
   habitSelector: { marginBottom: 20 },
   habitTab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, marginRight: 10 },
   habitTabBtnText: { fontSize: 14, textAlign: 'center' },
@@ -334,9 +335,9 @@ const styles = StyleSheet.create({
   streakRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, borderRadius: 16, borderWidth: 1 },
   adjustBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   streakValueContainer: { flexDirection: 'row', alignItems: 'center' },
-  streakValue: { fontSize: 20, fontWeight: '700', marginLeft: 8 },
+  streakValue: { fontSize: 20, marginLeft: 8 },
   monthHeader: { alignItems: 'center', marginBottom: 20 },
-  monthText: { fontSize: 18, fontWeight: '600' },
+  monthText: { fontSize: 18 },
   weekDays: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
   weekDayText: { width: '13.5%', textAlign: 'center', fontWeight: '800', fontSize: 12 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },

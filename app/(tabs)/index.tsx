@@ -41,6 +41,7 @@ export interface Habit {
   autoShareEnabled?: boolean;
   reminderHour?: number;
   reminderMinute?: number;
+  createdAt?: string; // YYYY-MM-DD; used to avoid flagging a habit as "missed" before it existed
 }
 
 export const INITIAL_HABITS: Habit[] = [
@@ -63,6 +64,16 @@ export default function HomeScreen() {
       const today = getLocalDateString();
       let loadedHabits: Habit[] = stored ? JSON.parse(stored) : INITIAL_HABITS;
 
+      // A habit saved before `createdAt` existed (or the seeded example habit)
+      // gets "today" so it's never treated as missed for days before it was
+      // ever visible to the user.
+      let neededMigration = false;
+      loadedHabits = loadedHabits.map(h => {
+        if (h.createdAt) return h;
+        neededMigration = true;
+        return { ...h, createdAt: today };
+      });
+
       // Reset completed status based on history for today
       loadedHabits = loadedHabits.map(h => ({
         ...h,
@@ -71,6 +82,10 @@ export default function HomeScreen() {
       }));
 
       setHabits(loadedHabits);
+
+      if (neededMigration) {
+        await AsyncStorage.setItem('habits', JSON.stringify(loadedHabits));
+      }
 
       // Notification side-effects are isolated in their own try/catch so a
       // failure here (e.g. unsupported notification APIs on web) can never
@@ -292,7 +307,8 @@ export default function HomeScreen() {
   const yesterdayIdx = (yesterday.getDay() + 6) % 7;
   const missedYesterday = habits.filter(h => {
     const repeatDays = h.repeatDays && h.repeatDays.length > 0 ? h.repeatDays : [0, 1, 2, 3, 4, 5, 6];
-    return repeatDays.includes(yesterdayIdx) && !(h.history || []).includes(yesterdayStr);
+    const existedYesterday = !!h.createdAt && h.createdAt <= yesterdayStr;
+    return existedYesterday && repeatDays.includes(yesterdayIdx) && !(h.history || []).includes(yesterdayStr);
   });
   const showMissedBanner = missedYesterday.length > 0 && !missedBannerDismissed;
 
@@ -441,7 +457,15 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
           style={styles.habitInfo}
         >
           <View style={styles.titleRow}>
-            <Text style={[styles.habitTitle, { color: theme.text, fontFamily: Fonts.display }]}>{habit.title}</Text>
+            <Text
+              style={[
+                styles.habitTitle,
+                { color: theme.text, fontFamily: Fonts.display },
+                habit.completed && styles.habitTitleDone,
+              ]}
+            >
+              {habit.title}
+            </Text>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
               size={16}
@@ -466,10 +490,10 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
         >
           <Pressable
             onPress={() => router.push({ pathname: '/modal', params: { habitId: habit.id } })}
-            style={[styles.streakBadge, { backgroundColor: (habit.color || theme.streak) + '20' }]}
+            style={styles.streakBadge}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
           >
-            <Ionicons name="flame" size={16} color={habit.color || theme.streak} />
-            <Text style={[styles.streakText, { color: habit.color || theme.streak }]}>{habit.streak}</Text>
+            <Text style={[styles.streakText, { color: habit.color || theme.streak }]}>{habit.streak}d</Text>
           </Pressable>
           <Animated.View style={[
             styles.checkbox,
@@ -554,7 +578,6 @@ const styles = StyleSheet.create({
   },
   greeting: {
     fontSize: 34,
-    fontWeight: '800',
     letterSpacing: -0.5,
   },
   date: {
@@ -576,7 +599,6 @@ const styles = StyleSheet.create({
   },
   missedBannerTitle: {
     fontSize: 14,
-    fontWeight: '700',
   },
   missedBannerBody: {
     fontSize: 12.5,
@@ -627,8 +649,10 @@ const styles = StyleSheet.create({
   },
   habitTitle: {
     fontSize: 18,
-    fontWeight: '700',
     flexShrink: 1,
+  },
+  habitTitleDone: {
+    textDecorationLine: 'line-through',
   },
   habitIdentity: {
     fontSize: 14,
@@ -650,18 +674,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   streakBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
     marginRight: 15,
-    backgroundColor: 'rgba(255, 149, 0, 0.1)',
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
   },
   streakText: {
-    fontSize: 14,
-    fontWeight: '700',
-    marginLeft: 4,
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
   },
   checkbox: {
     width: 28,

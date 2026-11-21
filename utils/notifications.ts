@@ -5,10 +5,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LEGACY_REMINDER_MIGRATED_KEY = 'legacy_reminder_migrated';
 const HABIT_CHANNEL_ID = 'habit-reminders';
-// Android plays a channel's own sound, not content.sound, so the custom chime
-// needs its own channel; iOS takes the sound straight off the notification content.
+// Android plays a channel's own sound — passing a bare resource name as
+// content.sound there makes the native scheduler try (and fail) to parse it
+// as a URI, so Android notifications just say "play a sound" and the
+// per-notification channelId below does the actual sound selection. iOS has
+// no channel concept, so it takes the sound straight off the content.
 const CUSTOM_SOUND: string | boolean =
-    Platform.OS === 'android' ? 'success_chime' : Platform.OS === 'ios' ? 'success_chime.mp3' : true;
+    Platform.OS === 'ios' ? 'success_chime.mp3' : true;
 
 // Configure how notifications are handled when the app is open
 Notifications.setNotificationHandler({
