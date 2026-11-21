@@ -4,6 +4,11 @@ import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LEGACY_REMINDER_MIGRATED_KEY = 'legacy_reminder_migrated';
+const HABIT_CHANNEL_ID = 'habit-reminders';
+// Android plays a channel's own sound, not content.sound, so the custom chime
+// needs its own channel; iOS takes the sound straight off the notification content.
+const CUSTOM_SOUND: string | boolean =
+    Platform.OS === 'android' ? 'success_chime' : Platform.OS === 'ios' ? 'success_chime.mp3' : true;
 
 // Configure how notifications are handled when the app is open
 Notifications.setNotificationHandler({
@@ -25,6 +30,13 @@ export async function registerForPushNotificationsAsync() {
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#FF231F7C',
+        });
+        await Notifications.setNotificationChannelAsync(HABIT_CHANNEL_ID, {
+            name: 'Habit reminders',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF231F7C',
+            sound: 'success_chime',
         });
     }
 
@@ -52,7 +64,8 @@ export async function scheduleHabitReminder(habitId: string, title: string, hour
         content: {
             title: "Habit reminder",
             body: `Time to work on "${title}"`,
-            sound: true,
+            sound: CUSTOM_SOUND,
+            ...(Platform.OS === 'android' ? { channelId: HABIT_CHANNEL_ID } : {}),
         },
         trigger: {
             hour,
@@ -73,7 +86,8 @@ export async function scheduleMissTwiceWarning(habitId: string, habitTitle: stri
         content: {
             title: "Don't break it twice ⚠️",
             body: `You missed "${habitTitle}" yesterday — don't let it slip two days in a row.`,
-            sound: true,
+            sound: CUSTOM_SOUND,
+            ...(Platform.OS === 'android' ? { channelId: HABIT_CHANNEL_ID } : {}),
         },
         trigger: {
             seconds: 60 * 60 * 2,

@@ -1,4 +1,5 @@
 import { Colors } from '@/constants/Colors';
+import { Fonts } from '@/constants/fonts';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Ionicons } from '@expo/vector-icons';
@@ -145,7 +146,7 @@ export default function OnboardingScreen() {
                     <View style={[styles.iconCircle, { backgroundColor: step.color + '20' }]}>
                         <Ionicons name={step.icon} size={64} color={step.color} />
                     </View>
-                    <Text style={[styles.title, { color: theme.text }]}>{step.title}</Text>
+                    <Text style={[styles.title, { color: theme.text, fontFamily: Fonts.display }]}>{step.title}</Text>
                     <Text style={[styles.body, { color: theme.icon }]}>{step.body}</Text>
                     {step.tips && (
                         <View style={[styles.tipsCard, { backgroundColor: theme.card, borderColor: theme.border }]}>
@@ -241,7 +242,7 @@ const styles = StyleSheet.create({
     tipsCard: {
         alignSelf: 'stretch',
         marginTop: 24,
-        borderRadius: 16,
+        borderRadius: 18,
         borderWidth: 1,
         padding: 16,
         gap: 10,
@@ -275,27 +276,33 @@ const styles = StyleSheet.create({
     },
     primaryBtn: {
         flex: 2,
-        height: 54,
+        minHeight: 54,
         borderRadius: 16,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
+        paddingVertical: 8,
+        paddingHorizontal: 16,
         gap: 8,
     },
     primaryText: {
         fontSize: 17,
         fontWeight: '700',
+        textAlign: 'center',
     },
     secondaryBtn: {
         flex: 1,
-        height: 54,
+        minHeight: 54,
         borderRadius: 16,
         borderWidth: 1,
         alignItems: 'center',
         justifyContent: 'center',
+        paddingVertical: 8,
+        paddingHorizontal: 16,
     },
     secondaryText: {
         fontSize: 17,
         fontWeight: '600',
+        textAlign: 'center',
     },
 });

@@ -1,4 +1,5 @@
 import { Colors } from '@/constants/Colors';
+import { Fonts } from '@/constants/fonts';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
@@ -222,7 +223,7 @@ export default function CalendarModal() {
         <Pressable onPress={() => router.back()} style={styles.closeBtn}>
           <Ionicons name="close" size={28} color={theme.text} />
         </Pressable>
-        <Text style={[styles.title, { color: theme.text }]}>Activity Calendar</Text>
+        <Text style={[styles.title, { color: theme.text, fontFamily: Fonts.display }]}>Activity Calendar</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -239,11 +240,13 @@ export default function CalendarModal() {
                   selectedHabitId === h.id && { borderColor: theme.tint, backgroundColor: theme.tint + '10' }
                 ]}
               >
-                <Text style={[
-                  styles.habitTabBtnText,
-                  { color: theme.icon },
-                  selectedHabitId === h.id && { color: theme.tint, fontWeight: '700' }
-                ]}>
+                <Text
+                  style={[
+                    styles.habitTabBtnText,
+                    { color: theme.icon },
+                    selectedHabitId === h.id && { color: theme.tint, fontWeight: '700' }
+                  ]}
+                >
                   {h.title}
                 </Text>
               </Pressable>
@@ -257,14 +260,14 @@ export default function CalendarModal() {
             <View style={[styles.streakRow, { backgroundColor: theme.card, borderColor: theme.border, justifyContent: 'center' }]}>
               <View style={styles.streakValueContainer}>
                 <Ionicons name="flame" size={24} color={theme.streak} />
-                <Text style={[styles.streakValue, { color: theme.text, fontSize: 32 }]}>{selectedHabit.streak}</Text>
+                <Text style={[styles.streakValue, { color: theme.text, fontSize: 32, fontFamily: Fonts.display }]}>{selectedHabit.streak}</Text>
               </View>
             </View>
           </View>
         )}
 
         <View style={styles.monthHeader}>
-          <Text style={[styles.monthText, { color: theme.text }]}>
+          <Text style={[styles.monthText, { color: theme.text, fontFamily: Fonts.display }]}>
             {new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}
           </Text>
         </View>
@@ -325,7 +328,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 20, fontWeight: '700' },
   habitSelector: { marginBottom: 20 },
   habitTab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20, borderWidth: 1, marginRight: 10 },
-  habitTabBtnText: { fontSize: 14 },
+  habitTabBtnText: { fontSize: 14, textAlign: 'center' },
   streakAdjuster: { marginBottom: 30 },
   streakLabel: { fontSize: 10, fontWeight: '800', letterSpacing: 1, marginBottom: 8 },
   streakRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 10, borderRadius: 16, borderWidth: 1 },
@@ -346,8 +349,8 @@ const styles = StyleSheet.create({
   headerSpacer: { width: 38 },
   scrollContent: { paddingBottom: 40 },
   expandedActionRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 28, gap: 10 },
-  expandedEditBtn: { flex: 1, height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  expandedEditBtnText: { fontSize: 16, fontWeight: '700' },
-  expandedDeleteBtn: { flex: 1, height: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
-  expandedDeleteBtnText: { fontSize: 16, fontWeight: '700', color: '#FF3B30' },
+  expandedEditBtn: { flex: 1, minHeight: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingVertical: 8, paddingHorizontal: 12 },
+  expandedEditBtnText: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  expandedDeleteBtn: { flex: 1, minHeight: 50, borderRadius: 25, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1, paddingVertical: 8, paddingHorizontal: 12 },
+  expandedDeleteBtnText: { fontSize: 16, fontWeight: '700', color: '#FF3B30', textAlign: 'center' },
 });

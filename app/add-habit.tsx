@@ -1,4 +1,5 @@
 import { Colors } from '@/constants/Colors';
+import { Fonts } from '@/constants/fonts';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { Ionicons } from '@expo/vector-icons';
@@ -165,7 +166,7 @@ export default function AddHabitScreen() {
                     <Pressable onPress={() => router.back()} style={styles.closeButton}>
                         <Ionicons name="close" size={28} color={theme.text} />
                     </Pressable>
-                    <Text style={[styles.headerTitle, { color: theme.text }]}>
+                    <Text style={[styles.headerTitle, { color: theme.text, fontFamily: Fonts.display }]}>
                         {isEditing ? 'Edit Habit' : 'New Habit'}
                     </Text>
                     <View style={{ width: 40 }} />
@@ -404,7 +405,7 @@ const styles = StyleSheet.create({
     },
     input: {
         height: 60,
-        borderRadius: 16,
+        borderRadius: 18,
         paddingHorizontal: 20,
         fontSize: 18,
         fontWeight: '600',
@@ -461,7 +462,7 @@ const styles = StyleSheet.create({
     },
     row: {
         height: 60,
-        borderRadius: 16,
+        borderRadius: 18,
         paddingHorizontal: 20,
         flexDirection: 'row',
         alignItems: 'center',
@@ -495,28 +496,34 @@ const styles = StyleSheet.create({
         fontWeight: '700',
     },
     saveButton: {
-        height: 60,
+        minHeight: 60,
         borderRadius: 30,
         alignItems: 'center',
         justifyContent: 'center',
         marginTop: 20,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
     },
     saveButtonText: {
         fontSize: 18,
         fontWeight: '700',
+        textAlign: 'center',
     },
     deleteButton: {
-        height: 60,
+        minHeight: 60,
         borderRadius: 30,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
         marginTop: 14,
         borderWidth: 1,
+        paddingVertical: 10,
+        paddingHorizontal: 16,
     },
     deleteButtonText: {
         fontSize: 18,
         fontWeight: '700',
         color: '#FF3B30',
+        textAlign: 'center',
     },
 });

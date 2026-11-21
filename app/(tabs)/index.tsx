@@ -1,6 +1,8 @@
 import { ONBOARDING_KEY } from '@/utils/onboarding';
 import { CalendarSnapshot } from '@/components/CalendarSnapshot';
+import { ProgressRing } from '@/components/ProgressRing';
 import { Colors } from '@/constants/Colors';
+import { Fonts } from '@/constants/fonts';
 import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
@@ -15,8 +17,11 @@ import { router, useFocusEffect } from 'expo-router';
 import React, { useCallback, useRef, useState } from 'react';
 import { Alert, DeviceEventEmitter, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
+  Easing,
   useAnimatedStyle,
   useSharedValue,
+  withSequence,
+  withSpring,
   withTiming
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -49,6 +54,7 @@ export default function HomeScreen() {
   const tabBarHeight = useBottomTabBarHeight();
   const [habits, setHabits] = useState<Habit[]>([]);
   const [captureHabit, setCaptureHabit] = useState<Habit | null>(null);
+  const [missedBannerDismissed, setMissedBannerDismissed] = useState(false);
   const snapshotRef = useRef<View>(null);
 
   const loadHabits = async () => {
@@ -176,6 +182,20 @@ export default function HomeScreen() {
     }).catch(() => { });
   }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      const today = getLocalDateString();
+      AsyncStorage.getItem(`missed_banner_dismissed_${today}`)
+        .then(dismissed => setMissedBannerDismissed(!!dismissed))
+        .catch(() => { });
+    }, [])
+  );
+
+  const dismissMissedBanner = () => {
+    setMissedBannerDismissed(true);
+    AsyncStorage.setItem(`missed_banner_dismissed_${getLocalDateString()}`, 'true').catch(() => { });
+  };
+
   React.useEffect(() => {
     async function setupNotifications() {
       await migrateLegacyReminder();
@@ -264,12 +284,23 @@ export default function HomeScreen() {
 
   const todayIdx = (new Date().getDay() + 6) % 7;
   const visibleHabits = habits.filter(h => !h.repeatDays || h.repeatDays.includes(todayIdx));
+  const completedCount = visibleHabits.filter(h => h.completed).length;
+
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = getLocalDateString(yesterday);
+  const yesterdayIdx = (yesterday.getDay() + 6) % 7;
+  const missedYesterday = habits.filter(h => {
+    const repeatDays = h.repeatDays && h.repeatDays.length > 0 ? h.repeatDays : [0, 1, 2, 3, 4, 5, 6];
+    return repeatDays.includes(yesterdayIdx) && !(h.history || []).includes(yesterdayStr);
+  });
+  const showMissedBanner = missedYesterday.length > 0 && !missedBannerDismissed;
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top + 20 }]}>
       <View style={styles.header}>
         <View style={styles.headerRow}>
-          <Text style={[styles.greeting, { color: theme.text }]}>Today</Text>
+          <Text style={[styles.greeting, { color: theme.text, fontFamily: Fonts.display }]}>Today</Text>
           <Pressable
             onPress={() => router.push('/onboarding')}
             hitSlop={12}
@@ -282,6 +313,42 @@ export default function HomeScreen() {
           {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
         </Text>
       </View>
+
+      {showMissedBanner && (
+        <View style={[styles.missedBanner, { backgroundColor: theme.card, borderColor: theme.border, marginHorizontal: Layout.screenPaddingH }]}>
+          <Ionicons name="sad-outline" size={22} color={theme.streak} />
+          <View style={styles.missedBannerCopy}>
+            <Text style={[styles.missedBannerTitle, { color: theme.text, fontFamily: Fonts.display }]}>
+              {missedYesterday.length === 1
+                ? `You missed "${missedYesterday[0].title}" yesterday`
+                : `You missed ${missedYesterday.length} habits yesterday`}
+            </Text>
+            <Text style={[styles.missedBannerBody, { color: theme.icon }]}>
+              Yesterday doesn't define today — go turn it around.
+            </Text>
+          </View>
+          <Pressable onPress={dismissMissedBanner} hitSlop={10} accessibilityLabel="Dismiss">
+            <Ionicons name="close" size={18} color={theme.icon} />
+          </Pressable>
+        </View>
+      )}
+
+      {visibleHabits.length > 0 && (
+        <View style={[styles.summaryRow, { paddingHorizontal: Layout.screenPaddingH }]}>
+          <ProgressRing
+            progress={visibleHabits.length > 0 ? completedCount / visibleHabits.length : 0}
+            color={theme.tint}
+            trackColor={theme.border}
+          />
+          <View style={styles.summaryCopy}>
+            <Text style={[styles.summaryNumber, { color: theme.text, fontFamily: Fonts.display }]}>
+              {completedCount}
+              <Text style={[styles.summaryNumberTotal, { color: theme.icon }]}>/{visibleHabits.length}</Text>
+            </Text>
+            <Text style={[styles.summaryLabel, { color: theme.icon }]}>habits done today</Text>
+          </View>
+        </View>
+      )}
 
       <FlatList
         data={visibleHabits}
@@ -318,6 +385,26 @@ export default function HomeScreen() {
 function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit, theme: any, onToggle: () => void, onDelete: () => void, onEdit: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const scale = useSharedValue(1);
+  const checkScale = useSharedValue(1);
+
+  const handleToggle = () => {
+    if (!habit.completed) {
+      // Only celebrate on completing, not un-completing.
+      scale.value = withSequence(
+        withTiming(1.015, { duration: 90, easing: Easing.out(Easing.quad) }),
+        withTiming(1, { duration: 160 })
+      );
+      checkScale.value = withSequence(
+        withTiming(1.3, { duration: 110, easing: Easing.out(Easing.quad) }),
+        withSpring(1, { damping: 7, stiffness: 180 })
+      );
+    }
+    onToggle();
+  };
+
+  const checkAnimatedStyle = useAnimatedStyle(() => ({
+    transform: [{ scale: checkScale.value }],
+  }));
 
   const handleShare = async () => {
     try {
@@ -354,7 +441,7 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
           style={styles.habitInfo}
         >
           <View style={styles.titleRow}>
-            <Text style={[styles.habitTitle, { color: theme.text }]}>{habit.title}</Text>
+            <Text style={[styles.habitTitle, { color: theme.text, fontFamily: Fonts.display }]}>{habit.title}</Text>
             <Ionicons
               name={expanded ? "chevron-up" : "chevron-down"}
               size={16}
@@ -372,7 +459,7 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
         </Pressable>
 
         <Pressable
-          onPress={onToggle}
+          onPress={handleToggle}
           onLongPress={onDelete}
           delayLongPress={500}
           style={styles.rightContent}
@@ -384,13 +471,14 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
             <Ionicons name="flame" size={16} color={habit.color || theme.streak} />
             <Text style={[styles.streakText, { color: habit.color || theme.streak }]}>{habit.streak}</Text>
           </Pressable>
-          <View style={[
+          <Animated.View style={[
             styles.checkbox,
             { borderColor: habit.completed ? theme.success : theme.border },
-            habit.completed && { backgroundColor: theme.success }
+            habit.completed && { backgroundColor: theme.success },
+            checkAnimatedStyle,
           ]}>
             {habit.completed && <Ionicons name="checkmark" size={18} color="#fff" />}
-          </View>
+          </Animated.View>
           <Pressable
             onPress={handleShare}
             style={[styles.actionButton, { marginLeft: 12 }]}
@@ -474,18 +562,61 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     marginTop: 4,
   },
+  missedBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 20,
+  },
+  missedBannerCopy: {
+    flex: 1,
+  },
+  missedBannerTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  missedBannerBody: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  summaryRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 16,
+    marginBottom: 24,
+  },
+  summaryCopy: {
+    flex: 1,
+  },
+  summaryNumber: {
+    fontSize: 26,
+    lineHeight: 30,
+  },
+  summaryNumberTotal: {
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  summaryLabel: {
+    fontSize: 13,
+    fontWeight: '500',
+    marginTop: 2,
+  },
   listContent: {
     paddingHorizontal: Layout.screenPaddingH,
     paddingBottom: 100,
   },
   habitCard: {
-    borderRadius: 20,
-    marginBottom: 16,
+    borderRadius: 18,
+    marginBottom: 12,
     borderWidth: 1,
     overflow: 'hidden',
   },
   habitPressable: {
-    padding: 20,
+    padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
@@ -523,9 +654,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginRight: 15,
     backgroundColor: 'rgba(255, 149, 0, 0.1)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
   },
   streakText: {
     fontSize: 14,
@@ -593,16 +724,19 @@ const styles = StyleSheet.create({
   },
   expandedActionBtn: {
     flex: 1,
-    height: 38,
+    minHeight: 38,
     borderRadius: 12,
     borderWidth: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 6,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
   expandedActionText: {
     fontSize: 13,
     fontWeight: '600',
+    textAlign: 'center',
   },
 });
