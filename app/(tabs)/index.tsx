@@ -8,6 +8,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
 import { cancelMissTwiceWarning, migrateLegacyReminder, registerForPushNotificationsAsync, scheduleMissTwiceWarning, syncHabitReminders } from '@/utils/notifications';
 import { calculateStreak, missedPreviousScheduledDay } from '@/utils/streak';
+import { addCoins, COIN_REWARD, getCoins, STREAK_FREEZE_COST } from '@/utils/coins';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -42,6 +43,7 @@ export interface Habit {
   reminderHour?: number;
   reminderMinute?: number;
   createdAt?: string; // YYYY-MM-DD; used to avoid flagging a habit as "missed" before it existed
+  frozenDates?: string[]; // YYYY-MM-DD dates manually protected by a streak freeze
 }
 
 export const INITIAL_HABITS: Habit[] = [
@@ -56,6 +58,7 @@ export default function HomeScreen() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [captureHabit, setCaptureHabit] = useState<Habit | null>(null);
   const [missedBannerDismissed, setMissedBannerDismissed] = useState(false);
+  const [coins, setCoins] = useState<number>(0);
   const snapshotRef = useRef<View>(null);
 
   const loadHabits = async () => {
@@ -78,10 +81,11 @@ export default function HomeScreen() {
       loadedHabits = loadedHabits.map(h => ({
         ...h,
         completed: h.history ? h.history.includes(today) : false,
-        streak: calculateStreak(h.history || [], h.repeatDays || [0, 1, 2, 3, 4, 5, 6])
+        streak: calculateStreak(h.history || [], h.repeatDays || [0, 1, 2, 3, 4, 5, 6], h.frozenDates)
       }));
 
       setHabits(loadedHabits);
+      setCoins(await getCoins());
 
       if (neededMigration) {
         await AsyncStorage.setItem('habits', JSON.stringify(loadedHabits));
@@ -94,7 +98,7 @@ export default function HomeScreen() {
         await syncHabitReminders(loadedHabits);
 
         for (const h of loadedHabits) {
-          if (missedPreviousScheduledDay(h.history, h.repeatDays, new Date())) {
+          if (missedPreviousScheduledDay(h.history, h.repeatDays, new Date(), h.frozenDates)) {
             await scheduleMissTwiceWarning(h.id, h.title);
           } else {
             await cancelMissTwiceWarning(h.id);
@@ -229,10 +233,11 @@ export default function HomeScreen() {
   const toggleHabit = (id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const today = getLocalDateString();
+    let isCompleting = false;
 
     const updated = habits.map(habit => {
       if (String(habit.id) === String(id)) {
-        const isCompleting = !habit.completed;
+        isCompleting = !habit.completed;
         const currentHistory = habit.history || [];
         const newHistory = isCompleting
           ? (currentHistory.includes(today) ? currentHistory : [...currentHistory, today])
@@ -243,13 +248,16 @@ export default function HomeScreen() {
           ...habit,
           completed: isCompleting,
           history: newHistory,
-          streak: calculateStreak(newHistory, finalRepeatDays)
+          streak: calculateStreak(newHistory, finalRepeatDays, habit.frozenDates)
         };
       }
       return habit;
     });
     saveHabits(updated);
     DeviceEventEmitter.emit('habitsUpdated');
+
+    const delta = isCompleting ? COIN_REWARD : -COIN_REWARD;
+    addCoins(delta).then(setCoins);
   };
 
   const deleteHabit = (id: string, title: string) => {
@@ -308,9 +316,22 @@ export default function HomeScreen() {
   const missedYesterday = habits.filter(h => {
     const repeatDays = h.repeatDays && h.repeatDays.length > 0 ? h.repeatDays : [0, 1, 2, 3, 4, 5, 6];
     const existedYesterday = !!h.createdAt && h.createdAt <= yesterdayStr;
-    return existedYesterday && repeatDays.includes(yesterdayIdx) && !(h.history || []).includes(yesterdayStr);
+    return existedYesterday && repeatDays.includes(yesterdayIdx) && !(h.history || []).includes(yesterdayStr) && !(h.frozenDates || []).includes(yesterdayStr);
   });
   const showMissedBanner = missedYesterday.length > 0 && !missedBannerDismissed;
+
+  const useStreakFreeze = async (habitId: string) => {
+    if (coins < STREAK_FREEZE_COST) return;
+    const newBalance = await addCoins(-STREAK_FREEZE_COST);
+    setCoins(newBalance);
+    const updatedHabits = habits.map(h => {
+      if (h.id !== habitId) return h;
+      const frozenDates = [...(h.frozenDates || []), yesterdayStr];
+      return { ...h, frozenDates, streak: calculateStreak(h.history || [], h.repeatDays || [0, 1, 2, 3, 4, 5, 6], frozenDates) };
+    });
+    saveHabits(updatedHabits);
+    DeviceEventEmitter.emit('habitsUpdated');
+  };
 
   return (
     <View style={[styles.container, { backgroundColor: theme.background, paddingTop: insets.top + 20 }]}>
@@ -325,27 +346,47 @@ export default function HomeScreen() {
             <Ionicons name="help-circle-outline" size={28} color={theme.icon} />
           </Pressable>
         </View>
-        <Text style={[styles.date, { color: theme.icon }]}>
-          {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
-        </Text>
+        <View style={styles.dateRow}>
+          <Text style={[styles.date, { color: theme.icon }]}>
+            {new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
+          </Text>
+          <Text style={[styles.coinBadge, { color: theme.text }]}>🪙 {coins}</Text>
+        </View>
       </View>
 
       {showMissedBanner && (
         <View style={[styles.missedBanner, { backgroundColor: theme.card, borderColor: theme.border, marginHorizontal: Layout.screenPaddingH }]}>
-          <Ionicons name="sad-outline" size={22} color={theme.streak} />
-          <View style={styles.missedBannerCopy}>
-            <Text style={[styles.missedBannerTitle, { color: theme.text, fontFamily: Fonts.display }]}>
-              {missedYesterday.length === 1
-                ? `You missed "${missedYesterday[0].title}" yesterday`
-                : `You missed ${missedYesterday.length} habits yesterday`}
-            </Text>
-            <Text style={[styles.missedBannerBody, { color: theme.icon }]}>
-              Yesterday doesn't define today — go turn it around.
-            </Text>
+          <View style={styles.missedBannerHeaderRow}>
+            <Ionicons name="sad-outline" size={22} color={theme.streak} />
+            <View style={styles.missedBannerCopy}>
+              <Text style={[styles.missedBannerTitle, { color: theme.text, fontFamily: Fonts.display }]}>
+                {missedYesterday.length === 1
+                  ? `You missed "${missedYesterday[0].title}" yesterday`
+                  : `You missed ${missedYesterday.length} habits yesterday`}
+              </Text>
+              <Text style={[styles.missedBannerBody, { color: theme.icon }]}>
+                Yesterday doesn't define today — go turn it around.
+              </Text>
+            </View>
+            <Pressable onPress={dismissMissedBanner} hitSlop={10} accessibilityLabel="Dismiss">
+              <Ionicons name="close" size={18} color={theme.icon} />
+            </Pressable>
           </View>
-          <Pressable onPress={dismissMissedBanner} hitSlop={10} accessibilityLabel="Dismiss">
-            <Ionicons name="close" size={18} color={theme.icon} />
-          </Pressable>
+          {missedYesterday.map(h => (
+            <View key={h.id} style={styles.missedHabitRow}>
+              <Text style={[styles.missedHabitTitle, { color: theme.text }]} numberOfLines={1}>{h.title}</Text>
+              <Pressable
+                onPress={() => useStreakFreeze(h.id)}
+                disabled={coins < STREAK_FREEZE_COST}
+                style={[
+                  styles.freezeButton,
+                  { backgroundColor: theme.tint, opacity: coins < STREAK_FREEZE_COST ? 0.4 : 1 },
+                ]}
+              >
+                <Text style={styles.freezeButtonText}>Use Streak Freeze (300 🪙)</Text>
+              </Pressable>
+            </View>
+          ))}
         </View>
       )}
 
@@ -583,16 +624,27 @@ const styles = StyleSheet.create({
   date: {
     fontSize: 16,
     fontWeight: '500',
-    marginTop: 4,
   },
-  missedBanner: {
+  dateRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    justifyContent: 'space-between',
+    marginTop: 4,
+  },
+  coinBadge: {
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  missedBanner: {
     borderWidth: 1,
     borderRadius: 16,
     padding: 14,
     marginBottom: 20,
+  },
+  missedBannerHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
   },
   missedBannerCopy: {
     flex: 1,
@@ -604,6 +656,28 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: '500',
     marginTop: 2,
+  },
+  missedHabitRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: 10,
+    gap: 10,
+  },
+  missedHabitTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  freezeButton: {
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  freezeButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '700',
   },
   summaryRow: {
     flexDirection: 'row',
