@@ -26,6 +26,7 @@ interface Habit {
   partnerEmail?: string;
   autoShareEnabled?: boolean;
   createdAt?: string;
+  frozenDates?: string[];
 }
 
 export default function CalendarModal() {
@@ -149,7 +150,7 @@ export default function CalendarModal() {
           ...h,
           history: newHistory,
           completed: newCompleted,
-          streak: calculateStreak(newHistory, finalRepeatDays)
+          streak: calculateStreak(newHistory, finalRepeatDays, h.frozenDates)
         };
       }
       return h;

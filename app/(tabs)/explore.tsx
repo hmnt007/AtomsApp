@@ -25,6 +25,7 @@ interface Habit {
   partnerEmail?: string;
   autoShareEnabled?: boolean;
   repeatDays?: number[];
+  frozenDates?: string[];
 }
 
 const { width } = Dimensions.get('window');
@@ -77,7 +78,7 @@ export default function StatsScreen() {
       habit: h,
       repeatDays,
       history,
-      streak: calculateStreak(history, repeatDays),
+      streak: calculateStreak(history, repeatDays, h.frozenDates),
       doneToday: history.includes(today),
       scheduledToday: repeatDays.includes(todayIdx),
       daysDone: new Set(history).size,
