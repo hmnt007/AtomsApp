@@ -1,7 +1,7 @@
 import { getLocalDateString } from './date';
 
 export function calculateStreak(history: string[], repeatDays: number[], frozenDates: string[] = []): number {
-    if (!history || history.length === 0) return 0;
+    if ((!history || history.length === 0) && (!frozenDates || frozenDates.length === 0)) return 0;
     if (!repeatDays || repeatDays.length === 0) return 0;
 
     const today = new Date();
