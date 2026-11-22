@@ -5,13 +5,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const LEGACY_REMINDER_MIGRATED_KEY = 'legacy_reminder_migrated';
 const HABIT_CHANNEL_ID = 'habit-reminders';
-// Android plays a channel's own sound — passing a bare resource name as
-// content.sound there makes the native scheduler try (and fail) to parse it
-// as a URI, so Android notifications just say "play a sound" and the
-// per-notification channelId below does the actual sound selection. iOS has
-// no channel concept, so it takes the sound straight off the content.
-const CUSTOM_SOUND: string | boolean =
-    Platform.OS === 'ios' ? 'success_chime.mp3' : true;
 
 // Configure how notifications are handled when the app is open
 Notifications.setNotificationHandler({
@@ -39,7 +32,7 @@ export async function registerForPushNotificationsAsync() {
             importance: Notifications.AndroidImportance.MAX,
             vibrationPattern: [0, 250, 250, 250],
             lightColor: '#FF231F7C',
-            sound: 'success_chime',
+            sound: 'default',
         });
     }
 
@@ -67,7 +60,7 @@ export async function scheduleHabitReminder(habitId: string, title: string, hour
         content: {
             title: "Habit reminder",
             body: `Time to work on "${title}"`,
-            sound: CUSTOM_SOUND,
+            sound: true, // platform default notification sound
             ...(Platform.OS === 'android' ? { channelId: HABIT_CHANNEL_ID } : {}),
         },
         trigger: {
@@ -89,7 +82,7 @@ export async function scheduleMissTwiceWarning(habitId: string, habitTitle: stri
         content: {
             title: "Don't break it twice ⚠️",
             body: `You missed "${habitTitle}" yesterday — don't let it slip two days in a row.`,
-            sound: CUSTOM_SOUND,
+            sound: true, // platform default notification sound
             ...(Platform.OS === 'android' ? { channelId: HABIT_CHANNEL_ID } : {}),
         },
         trigger: {

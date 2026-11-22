@@ -8,14 +8,15 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
 import { cancelMissTwiceWarning, migrateLegacyReminder, registerForPushNotificationsAsync, scheduleMissTwiceWarning, syncHabitReminders } from '@/utils/notifications';
 import { calculateStreak, missedPreviousScheduledDay } from '@/utils/streak';
-import { addCoins, computeCoinAward, getCoins, spendCoins, STREAK_FREEZE_COST } from '@/utils/coins';
+import { coinsEarnedToday, getSpent, STREAK_FREEZE_COST, trySpend } from '@/utils/coins';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useAudioPlayer } from 'expo-audio';
 import * as Haptics from 'expo-haptics';
 import * as MailComposer from 'expo-mail-composer';
 import { router, useFocusEffect } from 'expo-router';
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, DeviceEventEmitter, FlatList, Platform, Pressable, Share, StyleSheet, Text, View } from 'react-native';
 import Animated, {
   Easing,
@@ -27,6 +28,8 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { captureRef } from 'react-native-view-shot';
+
+const successChime = require('../../assets/sounds/success_chime.mp3');
 
 export interface Habit {
   id: string;
@@ -44,8 +47,6 @@ export interface Habit {
   reminderMinute?: number;
   createdAt?: string; // YYYY-MM-DD; used to avoid flagging a habit as "missed" before it existed
   frozenDates?: string[]; // YYYY-MM-DD dates manually protected by a streak freeze
-  coinClaimedDates?: string[]; // YYYY-MM-DD dates that have ever earned this habit's one-time completion coin
-  coinHeldDates?: string[]; // YYYY-MM-DD dates whose claimed coin hasn't been clawed back yet
 }
 
 export const INITIAL_HABITS: Habit[] = [
@@ -60,9 +61,12 @@ export default function HomeScreen() {
   const [habits, setHabits] = useState<Habit[]>([]);
   const [captureHabit, setCaptureHabit] = useState<Habit | null>(null);
   const [missedBannerDismissed, setMissedBannerDismissed] = useState(false);
-  const [coins, setCoins] = useState<number>(0);
+  const [spent, setSpent] = useState<number>(0);
+  const coins = Math.max(0, coinsEarnedToday(habits) - spent);
   const [freezingId, setFreezingId] = useState<string | null>(null);
+  const [celebratingId, setCelebratingId] = useState<string | null>(null);
   const snapshotRef = useRef<View>(null);
+  const successPlayer = useAudioPlayer(successChime);
 
   const loadHabits = async () => {
     try {
@@ -88,7 +92,7 @@ export default function HomeScreen() {
       }));
 
       setHabits(loadedHabits);
-      setCoins(await getCoins());
+      setSpent(await getSpent());
 
       if (neededMigration) {
         await AsyncStorage.setItem('habits', JSON.stringify(loadedHabits));
@@ -236,26 +240,21 @@ export default function HomeScreen() {
   const toggleHabit = (id: string) => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     const today = getLocalDateString();
-    let coinDelta = 0;
+    let isCompleting = false;
 
     const updated = habits.map(habit => {
       if (String(habit.id) === String(id)) {
-        const isCompleting = !habit.completed;
+        isCompleting = !habit.completed;
         const currentHistory = habit.history || [];
         const newHistory = isCompleting
           ? (currentHistory.includes(today) ? currentHistory : [...currentHistory, today])
           : currentHistory.filter((d: string) => d !== today);
-
-        const award = computeCoinAward(today, today, isCompleting, habit.coinClaimedDates, habit.coinHeldDates);
-        coinDelta = award.delta;
 
         const finalRepeatDays = habit.repeatDays || [0, 1, 2, 3, 4, 5, 6];
         return {
           ...habit,
           completed: isCompleting,
           history: newHistory,
-          coinClaimedDates: award.coinClaimedDates,
-          coinHeldDates: award.coinHeldDates,
           streak: calculateStreak(newHistory, finalRepeatDays, habit.frozenDates)
         };
       }
@@ -264,8 +263,12 @@ export default function HomeScreen() {
     saveHabits(updated);
     DeviceEventEmitter.emit('habitsUpdated');
 
-    if (coinDelta !== 0) {
-      addCoins(coinDelta).then(setCoins).catch(() => { });
+    if (isCompleting) {
+      successPlayer.seekTo(0).then(() => successPlayer.play()).catch(() => { });
+      setCelebratingId(id);
+      setTimeout(() => {
+        setCelebratingId(current => (current === id ? null : current));
+      }, 900);
     }
   };
 
@@ -308,6 +311,7 @@ export default function HomeScreen() {
     <HabitCard
       habit={item}
       theme={theme}
+      celebrate={celebratingId === item.id}
       onToggle={() => toggleHabit(item.id)}
       onDelete={() => deleteHabit(item.id, item.title)}
       onEdit={() => router.push({ pathname: '/add-habit', params: { id: item.id } })}
@@ -333,12 +337,12 @@ export default function HomeScreen() {
     if (freezingId !== null) return;
     setFreezingId(habitId);
     try {
-      const result = await spendCoins(STREAK_FREEZE_COST);
+      const result = await trySpend(STREAK_FREEZE_COST, coinsEarnedToday(habits));
       if (!result.ok) {
-        setCoins(result.balance);
+        setSpent(result.spent);
         return;
       }
-      setCoins(result.balance);
+      setSpent(result.spent);
       const updatedHabits = habits.map(h => {
         if (h.id !== habitId) return h;
         const frozenDates = [...(h.frozenDates || []), yesterdayStr];
@@ -457,10 +461,12 @@ export default function HomeScreen() {
   );
 }
 
-function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit, theme: any, onToggle: () => void, onDelete: () => void, onEdit: () => void }) {
+function HabitCard({ habit, theme, celebrate, onToggle, onDelete, onEdit }: { habit: Habit, theme: any, celebrate: boolean, onToggle: () => void, onDelete: () => void, onEdit: () => void }) {
   const [expanded, setExpanded] = useState(false);
   const scale = useSharedValue(1);
   const checkScale = useSharedValue(1);
+  const celebrationOpacity = useSharedValue(0);
+  const celebrationScale = useSharedValue(0.4);
 
   const handleToggle = () => {
     if (!habit.completed) {
@@ -477,8 +483,28 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
     onToggle();
   };
 
+  useEffect(() => {
+    if (celebrate) {
+      // A quick flash: snap in oversized and bright, settle, then vanish fast.
+      celebrationOpacity.value = withSequence(
+        withTiming(1, { duration: 60 }),
+        withTiming(1, { duration: 320 }),
+        withTiming(0, { duration: 180 })
+      );
+      celebrationScale.value = withSequence(
+        withTiming(1.6, { duration: 90, easing: Easing.out(Easing.quad) }),
+        withSpring(1.1, { damping: 6, stiffness: 220 })
+      );
+    }
+  }, [celebrate]);
+
   const checkAnimatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: checkScale.value }],
+  }));
+
+  const celebrationStyle = useAnimatedStyle(() => ({
+    opacity: celebrationOpacity.value,
+    transform: [{ scale: celebrationScale.value }],
   }));
 
   const handleShare = async () => {
@@ -570,6 +596,12 @@ function HabitCard({ habit, theme, onToggle, onDelete, onEdit }: { habit: Habit,
             <Ionicons name="share-outline" size={20} color={theme.icon} />
           </Pressable>
         </Pressable>
+      </View>
+
+      <View style={styles.celebrationFlashContainer} pointerEvents="none">
+        <Animated.Text style={[styles.celebrationFlash, celebrationStyle]}>
+          🎉
+        </Animated.Text>
       </View>
 
       {expanded && (
@@ -780,6 +812,18 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  celebrationFlashContainer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  celebrationFlash: {
+    fontSize: 48,
   },
   actionButton: {
     padding: 4,

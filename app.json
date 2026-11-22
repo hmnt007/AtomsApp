@@ -43,13 +43,9 @@
         }
       ],
       "expo-mail-composer",
-      [
-        "expo-notifications",
-        {
-          "sounds": ["./assets/sounds/success_chime.mp3"]
-        }
-      ],
-      "./plugins/withAndroidBackupRules.js"
+      "expo-notifications",
+      "./plugins/withAndroidBackupRules.js",
+      "expo-audio"
     ],
     "experiments": {
       "typedRoutes": true,

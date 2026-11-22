@@ -4,7 +4,6 @@ import { Layout } from '@/constants/layout';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { getLocalDateString } from '@/utils/date';
 import { calculateStreak } from '@/utils/streak';
-import { addCoins, computeCoinAward } from '@/utils/coins';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
@@ -28,8 +27,6 @@ interface Habit {
   autoShareEnabled?: boolean;
   createdAt?: string;
   frozenDates?: string[];
-  coinClaimedDates?: string[];
-  coinHeldDates?: string[];
 }
 
 export default function CalendarModal() {
@@ -131,7 +128,6 @@ export default function CalendarModal() {
     if (!selectedHabitId || !selectedHabit) return;
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    let coinDelta = 0;
     const todayStr = getLocalDateString();
     const updated = habits.map(h => {
       if (h.id === selectedHabitId) {
@@ -149,25 +145,17 @@ export default function CalendarModal() {
           newCompleted = !exists;
         }
 
-        const award = computeCoinAward(dateStr, todayStr, !exists, h.coinClaimedDates, h.coinHeldDates);
-        coinDelta = award.delta;
-
         const finalRepeatDays = h.repeatDays || [0, 1, 2, 3, 4, 5, 6];
         return {
           ...h,
           history: newHistory,
           completed: newCompleted,
-          coinClaimedDates: award.coinClaimedDates,
-          coinHeldDates: award.coinHeldDates,
           streak: calculateStreak(newHistory, finalRepeatDays, h.frozenDates)
         };
       }
       return h;
     });
     saveHabits(updated);
-    if (coinDelta !== 0) {
-      addCoins(coinDelta).catch(() => { });
-    }
   };
 
 
